@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MATRIX Photo Metadata Extractor</title>
+    <!-- EXIF.js Library -->
+    <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Courier New', monospace;
+        }
+
+        :root {
+            --matrix-green: #00ff00;
+            --matrix-dark: #001100;
+            --matrix-darker: #000800;
+            --matrix-text: #00ff00;
+            --matrix-accent: #ff0000;
+            --matrix-border: #008800;
+        }
+
+        body {
+            background: #000;
+            color: var(--matrix-text);
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Matrix Background Animation */
+        .matrix-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        .matrix-rain {
+            position: absolute;
+            top: -50px;
+            animation: rain linear infinite;
+            color: var(--matrix-green);
+            text-shadow: 0 0 5px var(--matrix-green);
+            font-size: 18px;
+            font-family: 'Courier New', monospace;
+        }
+
+        @keyframes rain {
+            0% {
+                transform: translateY(-100px);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(calc(100vh + 100px));
+                opacity: 0;
+            }
+        }
+
+        .scan-line {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(to bottom, transparent, var(--matrix-green), transparent);
+            animation: scan 3s linear infinite;
+            z-index: 999;
+            box-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        @keyframes scan {
+            0% {
+                top: 0%;
+            }
+            100% {
+                top: 100%;
+            }
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: rgba(0, 20, 0, 0.8);
+            border: 1px solid var(--matrix-border);
+            border-radius: 0;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+            overflow: hidden;
+            position: relative;
+            backdrop-filter: blur(5px);
+        }
+
+        .header {
+            background: linear-gradient(135deg, var(--matrix-darker) 0%, var(--matrix-dark) 100%);
+            color: var(--matrix-text);
+            padding: 30px;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 2px solid var(--matrix-border);
+            text-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        .header::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                linear-gradient(90deg, transparent 50%, rgba(0, 255, 0, 0.1) 50%),
+                linear-gradient(transparent 50%, rgba(0, 255, 0, 0.1) 50%);
+            background-size: 10px 10px;
+            opacity: 0.3;
+        }
+
+        .header h1 {
+            font-size: 2.8em;
+            margin-bottom: 10px;
+            position: relative;
+            text-shadow: 0 0 15px var(--matrix-green);
+            letter-spacing: 2px;
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+            position: relative;
+            max-width: 800px;
+            margin: 0 auto;
+            letter-spacing: 1px;
+        }
+
+        .upload-section {
+            padding: 40px;
+            text-align: center;
+            border-bottom: 1px solid var(--matrix-border);
+            background: rgba(0, 30, 0, 0.6);
+        }
+
+        .upload-area {
+            border: 2px dashed var(--matrix-border);
+            border-radius: 0;
+            padding: 60px 20px;
+            margin: 20px 0;
+            background: rgba(0, 20, 0, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            text-shadow: 0 0 5px var(--matrix-green);
+        }
+
+        .upload-area:hover {
+            background: rgba(0, 40, 0, 0.8);
+            border-color: var(--matrix-green);
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .upload-area.highlight {
+            background: rgba(0, 60, 0, 0.8);
+            border-color: var(--matrix-green);
+        }
+
+        .upload-icon {
+            font-size: 64px;
+            color: var(--matrix-green);
+            margin-bottom: 20px;
+            display: block;
+            text-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        .upload-btn {
+            background: linear-gradient(135deg, var(--matrix-dark) 0%, var(--matrix-border) 100%);
+            color: var(--matrix-text);
+            border: 1px solid var(--matrix-border);
+            padding: 15px 40px;
+            font-size: 1.1em;
+            border-radius: 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+            text-shadow: 0 0 5px var(--matrix-green);
+            letter-spacing: 1px;
+        }
+
+        .upload-btn:hover {
+            background: linear-gradient(135deg, var(--matrix-border) 0%, var(--matrix-green) 100%);
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.7);
+            transform: translateY(-2px);
+        }
+
+        .results-section {
+            display: none;
+            padding: 30px;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+        }
+
+        .photo-preview {
+            background: rgba(0, 20, 0, 0.8);
+            border-radius: 0;
+            padding: 25px;
+            text-align: center;
+            border: 1px solid var(--matrix-border);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        .preview-img {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 0;
+            border: 1px solid var(--matrix-border);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+        }
+
+        .metadata-panel {
+            background: rgba(0, 20, 0, 0.8);
+            border-radius: 0;
+            padding: 25px;
+            max-height: 600px;
+            overflow-y: auto;
+            border: 1px solid var(--matrix-border);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        .metadata-section {
+            margin-bottom: 25px;
+            background: rgba(0, 30, 0, 0.6);
+            padding: 20px;
+            border-radius: 0;
+            border-left: 3px solid var(--matrix-green);
+            box-shadow: 0 0 5px rgba(0, 255, 0, 0.1);
+        }
+
+        .metadata-section h4 {
+            color: var(--matrix-text);
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--matrix-border);
+            display: flex;
+            align-items: center;
+            text-shadow: 0 0 5px var(--matrix-green);
+        }
+
+        .metadata-item {
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(0, 255, 0, 0.2);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .metadata-label {
+            font-weight: bold;
+            color: var(--matrix-text);
+            flex: 1;
+            text-shadow: 0 0 3px var(--matrix-green);
+        }
+
+        .metadata-value {
+            color: var(--matrix-text);
+            word-break: break-all;
+            flex: 2;
+            text-align: right;
+            opacity: 0.9;
+        }
+
+        .location-map {
+            height: 250px;
+            background: rgba(0, 20, 0, 0.8);
+            border-radius: 0;
+            margin-top: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--matrix-text);
+            border: 1px solid var(--matrix-border);
+            text-shadow: 0 0 5px var(--matrix-green);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .location-map::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                linear-gradient(90deg, transparent 49%, rgba(0, 255, 0, 0.1) 50%, transparent 51%),
+                linear-gradient(transparent 49%, rgba(0, 255, 0, 0.1) 50%, transparent 51%);
+            background-size: 20px 20px;
+        }
+
+        .batch-results {
+            margin-top: 30px;
+        }
+
+        .photo-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .photo-thumbnail {
+            border-radius: 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            height: 150px;
+            object-fit: cover;
+            width: 100%;
+            border: 2px solid var(--matrix-border);
+            filter: sepia(1) hue-rotate(90deg) saturate(3);
+        }
+
+        .photo-thumbnail:hover {
+            transform: scale(1.05);
+            border-color: var(--matrix-green);
+            box-shadow: 0 0 15px var(--matrix-green);
+        }
+
+        .photo-thumbnail.active {
+            border-color: var(--matrix-green);
+            box-shadow: 0 0 0 3px var(--matrix-green), 0 0 20px var(--matrix-green);
+        }
+
+        .stats {
+            background: rgba(0, 40, 0, 0.8);
+            color: var(--matrix-text);
+            padding: 25px;
+            border-radius: 0;
+            margin-top: 25px;
+            text-align: center;
+            border: 1px solid var(--matrix-border);
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.3);
+            text-shadow: 0 0 5px var(--matrix-green);
+        }
+
+        .tabs {
+            display: flex;
+            margin-bottom: 25px;
+            background: rgba(0, 20, 0, 0.8);
+            border-radius: 0;
+            padding: 8px;
+            border: 1px solid var(--matrix-border);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.2);
+        }
+
+        .tab {
+            padding: 15px 25px;
+            cursor: pointer;
+            border-radius: 0;
+            transition: all 0.3s ease;
+            text-align: center;
+            flex: 1;
+            font-weight: 600;
+            background: rgba(0, 30, 0, 0.6);
+            color: var(--matrix-text);
+            border: 1px solid transparent;
+            text-shadow: 0 0 3px var(--matrix-green);
+        }
+
+        .tab.active {
+            background: rgba(0, 60, 0, 0.8);
+            color: var(--matrix-text);
+            border: 1px solid var(--matrix-green);
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .gps-coordinates {
+            background: rgba(0, 40, 0, 0.8);
+            padding: 15px;
+            border-radius: 0;
+            margin: 15px 0;
+            border-left: 4px solid var(--matrix-green);
+            border-right: 4px solid var(--matrix-accent);
+        }
+
+        .no-data {
+            color: var(--matrix-accent);
+            font-style: italic;
+            text-align: center;
+            padding: 15px;
+            text-shadow: 0 0 5px var(--matrix-accent);
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            padding: 10px 20px;
+            border: 1px solid var(--matrix-border);
+            border-radius: 0;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            flex: 1;
+            min-width: 120px;
+            background: rgba(0, 30, 0, 0.8);
+            color: var(--matrix-text);
+            text-shadow: 0 0 3px var(--matrix-green);
+            letter-spacing: 1px;
+        }
+
+        .btn-primary {
+            border-color: var(--matrix-green);
+        }
+
+        .btn-primary:hover {
+            background: rgba(0, 60, 0, 0.8);
+            box-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        .btn-success {
+            border-color: var(--matrix-green);
+        }
+
+        .btn-success:hover {
+            background: rgba(0, 60, 0, 0.8);
+            box-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        .btn-warning {
+            border-color: var(--matrix-accent);
+        }
+
+        .btn-warning:hover {
+            background: rgba(60, 0, 0, 0.8);
+            box-shadow: 0 0 10px var(--matrix-accent);
+        }
+
+        .metadata-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 0;
+            font-size: 0.8em;
+            font-weight: bold;
+            margin-left: 10px;
+            border: 1px solid;
+        }
+
+        .badge-success {
+            background: rgba(0, 40, 0, 0.8);
+            color: var(--matrix-text);
+            border-color: var(--matrix-green);
+            text-shadow: 0 0 5px var(--matrix-green);
+        }
+
+        .badge-warning {
+            background: rgba(40, 40, 0, 0.8);
+            color: var(--matrix-text);
+            border-color: yellow;
+            text-shadow: 0 0 5px yellow;
+        }
+
+        .badge-danger {
+            background: rgba(40, 0, 0, 0.8);
+            color: var(--matrix-text);
+            border-color: var(--matrix-accent);
+            text-shadow: 0 0 5px var(--matrix-accent);
+        }
+
+        .progress-bar {
+            height: 6px;
+            background: rgba(0, 20, 0, 0.8);
+            border-radius: 0;
+            margin-top: 10px;
+            overflow: hidden;
+            border: 1px solid var(--matrix-border);
+        }
+
+        .progress {
+            height: 100%;
+            background: linear-gradient(90deg, var(--matrix-dark), var(--matrix-green));
+            width: 0%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px var(--matrix-green);
+        }
+
+        .binary-text {
+            position: absolute;
+            font-size: 8px;
+            color: var(--matrix-green);
+            opacity: 0.7;
+            pointer-events: none;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-2px, 2px); }
+            40% { transform: translate(-2px, -2px); }
+            60% { transform: translate(2px, 2px); }
+            80% { transform: translate(2px, -2px); }
+            100% { transform: translate(0); }
+        }
+
+        .glitch {
+            animation: glitch 0.5s infinite;
+        }
+
+        @media (max-width: 992px) {
+            .grid-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2.2em;
+            }
+
+            .photo-grid {
+                grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+            
+            .tabs {
+                flex-direction: column;
+                gap: 5px;
+            }
+            
+            .action-buttons {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="matrix-bg" id="matrixBg"></div>
+    <div class="scan-line"></div>
+    
+    <div class="container">
+        <div class="header">
+            <h1>🔍 MATRIX METADATA EXTRACTOR</h1>
+            <p>SYSTEM INITIALIZED - UPLOAD IMAGES FOR METADATA ANALYSIS</p>
+        </div>
+
+        <div class="upload-section">
+            <div class="upload-area" id="uploadArea">
+                <span class="upload-icon">💾</span>
+                <h3>DRAG & DROP IMAGES OR CLICK TO SELECT</h3>
+                <p>SUPPORTS: JPEG, PNG, HEIC | MULTIPLE SELECTION ENABLED</p>
+                <input type="file" id="fileInput" multiple accept="image/*" style="display: none;">
+                <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                    🖼️ SELECT IMAGES
+                </button>
+                <div class="progress-bar">
+                    <div class="progress" id="uploadProgress"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="results-section" id="resultsSection">
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('single')">📄 SINGLE ANALYSIS</div>
+                <div class="tab" onclick="switchTab('batch')">📊 BATCH ANALYSIS</div>
+                <div class="tab" onclick="switchTab('map')">🗺️ LOCATION DATA</div>
+                <div class="tab" onclick="switchTab('export')">💾 EXPORT DATA</div>
+            </div>
+
+            <div class="tab-content active" id="singleTab">
+                <div class="grid-container">
+                    <div class="photo-preview">
+                        <h3>SELECTED IMAGE</h3>
+                        <img id="previewImage" class="preview-img" src="" alt="Preview">
+                        <div class="action-buttons">
+                            <button class="action-btn btn-primary" onclick="downloadMetadata()">💾 DOWNLOAD METADATA</button>
+                            <button class="action-btn btn-success" id="mapButton" onclick="openInMaps()" style="display:none;">🗺️ VIEW ON MAP</button>
+                        </div>
+                    </div>
+                    <div class="metadata-panel">
+                        <h3>📊 METADATA ANALYSIS</h3>
+                        <div id="metadataContent">
+                            <!-- Metadata will be loaded here dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="batchTab">
+                <div class="batch-results">
+                    <h3>📸 IMAGE COLLECTION</h3>
+                    <div class="photo-grid" id="photoGrid">
+                        <!-- Thumbnails will be loaded here -->
+                    </div>
+                    <div class="stats" id="batchStats">
+                        <!-- Statistics will be shown here -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="mapTab">
+                <h3>🗺️ GEOLOCATION DATA</h3>
+                <div class="location-map" id="locationMap">
+                    📍 COORDINATES WILL APPEAR HERE
+                </div>
+                <div id="locationData" class="metadata-panel" style="margin-top: 20px;">
+                    <!-- Location details will appear here -->
+                </div>
+            </div>
+
+            <div class="tab-content" id="exportTab">
+                <div class="metadata-panel">
+                    <h3>💾 DATA EXPORT</h3>
+                    <p>EXTRACTED METADATA CAN BE DOWNLOADED IN MULTIPLE FORMATS:</p>
+                    <div class="action-buttons">
+                        <button class="action-btn btn-primary" onclick="exportToJSON()">📥 EXPORT JSON</button>
+                        <button class="action-btn btn-success" onclick="exportToCSV()">📊 EXPORT CSV</button>
+                    </div>
+                    <div id="exportResult" style="margin-top: 20px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Matrix background animation
+        function createMatrixBackground() {
+            const matrixBg = document.getElementById('matrixBg');
+            const characters = '01010101010101010101';
+            
+            for (let i = 0; i < 50; i++) {
+                const rain = document.createElement('div');
+                rain.className = 'matrix-rain';
+                rain.style.left = Math.random() * 100 + 'vw';
+                rain.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                rain.style.animationDelay = Math.random() * 5 + 's';
+                
+                let text = '';
+                for (let j = 0; j < 50; j++) {
+                    text += characters.charAt(Math.floor(Math.random() * characters.length));
+                }
+                rain.textContent = text;
+                
+                matrixBg.appendChild(rain);
+            }
+        }
+
+        // Create binary text floating around
+        function createBinaryText() {
+            setInterval(() => {
+                const binary = document.createElement('div');
+                binary.className = 'binary-text';
+                binary.textContent = Math.random() > 0.5 ? '1' : '0';
+                binary.style.left = Math.random() * 100 + 'vw';
+                binary.style.top = Math.random() * 100 + 'vh';
+                binary.style.opacity = Math.random() * 0.5 + 0.3;
+                
+                document.body.appendChild(binary);
+                
+                setTimeout(() => {
+                    binary.remove();
+                }, 3000);
+            }, 100);
+        }
+
+        // Initialize matrix effects
+        createMatrixBackground();
+        createBinaryText();
+
+        // File input handling
+        document.getElementById('fileInput').addEventListener('change', handleFileSelect);
+        document.getElementById('uploadArea').addEventListener('dragover', handleDragOver);
+        document.getElementById('uploadArea').addEventListener('dragleave', handleDragLeave);
+        document.getElementById('uploadArea').addEventListener('drop', handleDrop);
+
+        let allPhotosData = [];
+        let currentPhotoIndex = 0;
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            document.getElementById('uploadArea').classList.add('highlight');
+        }
+
+        function handleDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('uploadArea').classList.remove('highlight');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            document.getElementById('uploadArea').classList.remove('highlight');
+            
+            const files = e.dataTransfer.files;
+            processFiles(files);
+        }
+
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            processFiles(files);
+        }
+
+        function processFiles(files) {
+            if (files.length === 0) return;
+
+            allPhotosData = [];
+            document.getElementById('photoGrid').innerHTML = '';
+            document.getElementById('resultsSection').style.display = 'block';
+            document.getElementById('uploadProgress').style.width = '0%';
+
+            let processed = 0;
+            const total = files.length;
+
+            Array.from(files).forEach((file, index) => {
+                if (!file.type.match('image.*')) {
+                    processed++;
+                    updateProgress(processed, total);
+                    return;
+                }
+
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    // Create thumbnail
+                    const thumbContainer = document.createElement('div');
+                    thumbContainer.style.position = 'relative';
+                    
+                    const thumb = document.createElement('img');
+                    thumb.src = e.target.result;
+                    thumb.className = 'photo-thumbnail';
+                    thumb.onclick = () => showPhotoDetails(index);
+                    
+                    const badge = document.createElement('span');
+                    badge.className = 'metadata-badge badge-warning';
+                    badge.textContent = 'PROCESSING';
+                    badge.style.position = 'absolute';
+                    badge.style.top = '5px';
+                    badge.style.right = '5px';
+                    badge.style.fontSize = '0.7em';
+                    
+                    thumbContainer.appendChild(thumb);
+                    thumbContainer.appendChild(badge);
+                    document.getElementById('photoGrid').appendChild(thumbContainer);
+
+                    // Extract metadata using EXIF.js
+                    extractMetadata(file, e.target.result, index, badge);
+                };
+                
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function updateProgress(processed, total) {
+            const percent = (processed / total) * 100;
+            document.getElementById('uploadProgress').style.width = percent + '%';
+            
+            if (processed === total) {
+                setTimeout(() => {
+                    document.getElementById('uploadProgress').style.width = '0%';
+                }, 1000);
+            }
+        }
+
+        // EXIF.js metadata extraction
+        function extractMetadata(file, dataUrl, index, badge) {
+            const img = new Image();
+            img.src = dataUrl;
+            
+            img.onload = function() {
+                // Basic file info
+                const basicInfo = {
+                    name: file.name,
+                    size: (file.size / 1024 / 1024).toFixed(2) + ' MB',
+                    type: file.type,
+                    lastModified: new Date(file.lastModified).toLocaleString('hi-IN'),
+                    dimensions: `${img.width} × ${img.height} pixels`,
+                    aspectRatio: (img.width / img.height).toFixed(2)
+                };
+
+                // EXIF.js metadata extraction
+                EXIF.getData(img, function() {
+                    const allMetaData = EXIF.getAllTags(this);
+                    
+                    const photoData = {
+                        index: index,
+                        src: dataUrl,
+                        basicInfo: basicInfo,
+                        exifData: allMetaData,
+                        hasGPS: !!(allMetaData.GPSLatitude && allMetaData.GPSLongitude)
+                    };
+
+                    allPhotosData.push(photoData);
+                    
+                    // Update badge based on metadata availability
+                    if (Object.keys(allMetaData).length > 0) {
+                        badge.textContent = 'EXIF';
+                        badge.className = 'metadata-badge badge-success';
+                    } else {
+                        badge.textContent = 'NO EXIF';
+                        badge.className = 'metadata-badge badge-danger';
+                    }
+                    
+                    // Show first photo details automatically
+                    if (allPhotosData.length === 1) {
+                        showPhotoDetails(0);
+                    }
+                    
+                    updateBatchStats();
+                    updateProgress(allPhotosData.length, document.getElementById('fileInput').files.length);
+                });
+            };
+        }
+
+        // Display metadata
+        function showPhotoDetails(index) {
+            if (!allPhotosData[index]) return;
+
+            // Update active thumbnail
+            document.querySelectorAll('.photo-thumbnail').forEach((thumb, i) => {
+                if (i === index) {
+                    thumb.classList.add('active');
+                } else {
+                    thumb.classList.remove('active');
+                }
+            });
+
+            currentPhotoIndex = index;
+            const photo = allPhotosData[index];
+            
+            // Show preview
+            document.getElementById('previewImage').src = photo.src;
+            
+            // Show metadata
+            const metadataContent = document.getElementById('metadataContent');
+            metadataContent.innerHTML = '';
+
+            // Basic Info Section
+            let basicInfoHTML = '<div class="metadata-section"><h4>📁 FILE INFORMATION</h4>';
+            for (const [key, value] of Object.entries(photo.basicInfo)) {
+                basicInfoHTML += `
+                    <div class="metadata-item">
+                        <span class="metadata-label">${formatLabel(key)}:</span>
+                        <span class="metadata-value">${value}</span>
+                    </div>
+                `;
+            }
+            basicInfoHTML += '</div>';
+            metadataContent.innerHTML += basicInfoHTML;
+
+            // Camera Information Section
+            let cameraHTML = '<div class="metadata-section"><h4>📷 CAMERA INFORMATION</h4>';
+            
+            const cameraFields = {
+                'Make': 'Camera Manufacturer',
+                'Model': 'Camera Model', 
+                'DateTime': 'Date & Time',
+                'ExposureTime': 'Exposure Time',
+                'FNumber': 'Aperture',
+                'ISOSpeedRatings': 'ISO',
+                'FocalLength': 'Focal Length',
+                'Flash': 'Flash',
+                'WhiteBalance': 'White Balance',
+                'Orientation': 'Orientation',
+                'Software': 'Editing Software',
+                'LensModel': 'Lens Model',
+                'ExposureProgram': 'Exposure Program',
+                'MeteringMode': 'Metering Mode'
+            };
+
+            let hasCameraData = false;
+            
+            for (const [exifKey, displayName] of Object.entries(cameraFields)) {
+                if (photo.exifData[exifKey] !== undefined) {
+                    hasCameraData = true;
+                    let value = photo.exifData[exifKey];
+                    
+                    // Format values properly
+                    value = formatExifValue(exifKey, value);
+                    
+                    cameraHTML += `
+                        <div class="metadata-item">
+                            <span class="metadata-label">${displayName}:</span>
+                            <span class="metadata-value">${value}</span>
+                        </div>
+                    `;
+                }
+            }
+
+            if (!hasCameraData) {
+                cameraHTML += `<p class="no-data">NO CAMERA EXIF DATA FOUND</p>`;
+            }
+            
+            cameraHTML += '</div>';
+            metadataContent.innerHTML += cameraHTML;
+
+            // GPS Location Data Section
+            let gpsHTML = '<div class="metadata-section"><h4>📍 LOCATION DATA (GPS)</h4>';
+            
+            if (photo.exifData.GPSLatitude && photo.exifData.GPSLongitude) {
+                const lat = convertGPSCoordinates(photo.exifData.GPSLatitude, photo.exifData.GPSLatitudeRef);
+                const lng = convertGPSCoordinates(photo.exifData.GPSLongitude, photo.exifData.GPSLongitudeRef);
+                
+                gpsHTML += `
+                    <div class="gps-coordinates">
+                        <div class="metadata-item">
+                            <span class="metadata-label">LATITUDE:</span>
+                            <span class="metadata-value">${lat} (${photo.exifData.GPSLatitudeRef})</span>
+                        </div>
+                        <div class="metadata-item">
+                            <span class="metadata-label">LONGITUDE:</span>
+                            <span class="metadata-value">${lng} (${photo.exifData.GPSLongitudeRef})</span>
+                        </div>
+                `;
+                
+                // Show map button
+                document.getElementById('mapButton').style.display = 'block';
+                document.getElementById('mapButton').onclick = function() { openInMaps(lat, lng); };
+                
+                // Additional GPS info
+                if (photo.exifData.GPSAltitude) {
+                    const altitude = photo.exifData.GPSAltitude;
+                    gpsHTML += `
+                        <div class="metadata-item">
+                            <span class="metadata-label">ALTITUDE:</span>
+                            <span class="metadata-value">${altitude} METERS</span>
+                        </div>
+                    `;
+                }
+                
+                if (photo.exifData.GPSDateStamp) {
+                    gpsHTML += `
+                        <div class="metadata-item">
+                            <span class="metadata-label">GPS DATE:</span>
+                            <span class="metadata-value">${photo.exifData.GPSDateStamp}</span>
+                        </div>
+                    `;
+                }
+                
+                gpsHTML += `</div>`;
+            } else {
+                gpsHTML += `<p class="no-data">NO GPS LOCATION DATA FOUND</p>`;
+                document.getElementById('mapButton').style.display = 'none';
+            }
+            
+            gpsHTML += '</div>';
+            metadataContent.innerHTML += gpsHTML;
+
+            // Advanced EXIF Data Section
+            let advancedHTML = '<div class="metadata-section"><h4>⚙️ ADVANCED EXIF DATA</h4>';
+            
+            const advancedFields = {
+                'ImageWidth': 'Image Width',
+                'ImageHeight': 'Image Height',
+                'ColorSpace': 'Color Space',
+                'Compression': 'Compression',
+                'XResolution': 'X Resolution',
+                'YResolution': 'Y Resolution',
+                'ResolutionUnit': 'Resolution Unit',
+                'YCbCrPositioning': 'YCbCr Positioning'
+            };
+
+            let hasAdvancedData = false;
+            
+            for (const [exifKey, displayName] of Object.entries(advancedFields)) {
+                if (photo.exifData[exifKey] !== undefined) {
+                    hasAdvancedData = true;
+                    let value = photo.exifData[exifKey];
+                    value = formatExifValue(exifKey, value);
+                    
+                    advancedHTML += `
+                        <div class="metadata-item">
+                            <span class="metadata-label">${displayName}:</span>
+                            <span class="metadata-value">${value}</span>
+                        </div>
+                    `;
+                }
+            }
+
+            if (!hasAdvancedData) {
+                advancedHTML += `<p class="no-data">NO ADVANCED EXIF DATA AVAILABLE</p>`;
+            }
+            
+            advancedHTML += '</div>';
+            metadataContent.innerHTML += advancedHTML;
+
+            // Switch to single tab
+            switchTab('single');
+        }
+
+        function formatLabel(label) {
+            const labels = {
+                'name': 'FILE NAME',
+                'size': 'FILE SIZE',
+                'type': 'FILE TYPE',
+                'lastModified': 'LAST MODIFIED',
+                'dimensions': 'DIMENSIONS',
+                'aspectRatio': 'ASPECT RATIO'
+            };
+            return labels[label] || label;
+        }
+
+        function formatExifValue(key, value) {
+            if (key === 'ExposureTime') {
+                if (value < 1) {
+                    return `1/${Math.round(1/value)}s`;
+                }
+                return `${value}s`;
+            } else if (key === 'FNumber') {
+                return `f/${value}`;
+            } else if (key === 'FocalLength') {
+                return `${value}mm`;
+            } else if (key === 'DateTime') {
+                return new Date(value).toLocaleString('hi-IN');
+            } else if (key === 'Flash') {
+                return value == 1 ? 'FIRED' : 'NOT FIRED';
+            } else if (key === 'WhiteBalance') {
+                return value == 1 ? 'AUTO' : 'MANUAL';
+            } else if (key === 'Orientation') {
+                const orientations = {
+                    1: 'HORIZONTAL (NORMAL)',
+                    2: 'MIRROR HORIZONTAL',
+                    3: 'ROTATE 180',
+                    4: 'MIRROR VERTICAL',
+                    5: 'MIRROR HORIZONTAL AND ROTATE 270 CW',
+                    6: 'ROTATE 90 CW',
+                    7: 'MIRROR HORIZONTAL AND ROTATE 90 CW',
+                    8: 'ROTATE 270 CW'
+                };
+                return orientations[value] || value;
+            }
+            return value;
+        }
+
+        // GPS coordinates conversion
+        function convertGPSCoordinates(coordinates, ref) {
+            if (!coordinates) return 'N/A';
+            
+            const degrees = coordinates[0];
+            const minutes = coordinates[1];
+            const seconds = coordinates[2];
+            
+            let decimal = degrees + (minutes / 60) + (seconds / 3600);
+            
+            if (ref === 'S' || ref === 'W') {
+                decimal = -decimal;
+            }
+            
+            return decimal.toFixed(6);
+        }
+
+        // Open in Google Maps
+        function openInMaps(lat, lng) {
+            if (!lat || !lng) {
+                const photo = allPhotosData[currentPhotoIndex];
+                if (photo.exifData.GPSLatitude && photo.exifData.GPSLongitude) {
+                    lat = convertGPSCoordinates(photo.exifData.GPSLatitude, photo.exifData.GPSLatitudeRef);
+                    lng = convertGPSCoordinates(photo.exifData.GPSLongitude, photo.exifData.GPSLongitudeRef);
+                } else {
+                    alert('NO GPS DATA AVAILABLE IN THIS IMAGE');
+                    return;
+                }
+            }
+            window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+        }
+
+        function updateBatchStats() {
+            const stats = document.getElementById('batchStats');
+            const photosWithGPS = allPhotosData.filter(p => p.hasGPS).length;
+            const photosWithExif = allPhotosData.filter(p => Object.keys(p.exifData).length > 0).length;
+            const totalSize = allPhotosData.reduce((sum, p) => sum + parseFloat(p.basicInfo.size), 0).toFixed(2);
+            
+            stats.innerHTML = `
+                <h3>📊 BATCH STATISTICS</h3>
+                <p>TOTAL IMAGES: ${allPhotosData.length} | 
+                WITH EXIF: ${photosWithExif} | 
+                WITH GPS: ${photosWithGPS} | 
+                TOTAL SIZE: ${totalSize} MB</p>
+            `;
+        }
+
+        function switchTab(tabName) {
+            // Hide all tabs
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+
+            // Show selected tab
+            document.getElementById(tabName + 'Tab').classList.add('active');
+            
+            // Activate corresponding tab button
+            const tabButtons = document.querySelectorAll('.tab');
+            for (let i = 0; i < tabButtons.length; i++) {
+                if (tabButtons[i].textContent.includes(tabName === 'single' ? 'SINGLE' : 
+                                                      tabName === 'batch' ? 'BATCH' : 
+                                                      tabName === 'map' ? 'LOCATION' : 'EXPORT')) {
+                    tabButtons[i].classList.add('active');
+                    break;
+                }
+            }
+
+            // Update map tab if needed
+            if (tabName === 'map') {
+                updateMapView();
+            }
+        }
+
+        function updateMapView() {
+            const locationData = document.getElementById('locationData');
+            locationData.innerHTML = '<h4>📍 IMAGES WITH LOCATION DATA</h4>';
+            
+            const photosWithGPS = allPhotosData.filter(p => p.hasGPS);
+            
+            if (photosWithGPS.length === 0) {
+                locationData.innerHTML += '<p class="no-data">NO LOCATION DATA FOUND IN ANY IMAGE</p>';
+                return;
+            }
+            
+            photosWithGPS.forEach((photo, index) => {
+                const lat = convertGPSCoordinates(photo.exifData.GPSLatitude, photo.exifData.GPSLatitudeRef);
+                const lng = convertGPSCoordinates(photo.exifData.GPSLongitude, photo.exifData.GPSLongitudeRef);
+                
+                locationData.innerHTML += `
+                    <div class="metadata-item">
+                        <span class="metadata-label">IMAGE ${photo.index + 1}:</span>
+                        <span class="metadata-value">
+                            LAT: ${lat}, LNG: ${lng}
+                            <button onclick="showPhotoDetails(${photo.index})" style="margin-left: 10px; padding: 5px 10px; background: var(--matrix-dark); color: var(--matrix-text); border: 1px solid var(--matrix-border); border-radius: 0; cursor: pointer; text-shadow: 0 0 3px var(--matrix-green);">VIEW</button>
+                            <button onclick="openInMaps(${lat}, ${lng})" style="margin-left: 5px; padding: 5px 10px; background: var(--matrix-dark); color: var(--matrix-text); border: 1px solid var(--matrix-border); border-radius: 0; cursor: pointer; text-shadow: 0 0 3px var(--matrix-green);">MAP</button>
+                        </span>
+                    </div>
+                `;
+            });
+        }
+
+        function downloadMetadata() {
+            const photo = allPhotosData[currentPhotoIndex];
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(photo, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", `metadata_${photo.basicInfo.name.split('.')[0]}.json`);
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function exportToJSON() {
+            if (allPhotosData.length === 0) {
+                document.getElementById('exportResult').innerHTML = '<p class="no-data">NO DATA AVAILABLE FOR EXPORT</p>';
+                return;
+            }
+            
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(allPhotosData, null, 2));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "all_photos_metadata.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+            
+            document.getElementById('exportResult').innerHTML = '<p style="color: var(--matrix-green); text-shadow: 0 0 5px var(--matrix-green);">✅ JSON FILE DOWNLOADED SUCCESSFULLY!</p>';
+        }
+
+        function exportToCSV() {
+            if (allPhotosData.length === 0) {
+                document.getElementById('exportResult').innerHTML = '<p class="no-data">NO DATA AVAILABLE FOR EXPORT</p>';
+                return;
+            }
+            
+            let csvContent = "Name,Size,Type,Dimensions,Camera,Date,Latitude,Longitude\n";
+            
+            allPhotosData.forEach(photo => {
+                const name = photo.basicInfo.name;
+                const size = photo.basicInfo.size;
+                const type = photo.basicInfo.type;
+                const dimensions = photo.basicInfo.dimensions;
+                const camera = photo.exifData.Make && photo.exifData.Model ? 
+                              `${photo.exifData.Make} ${photo.exifData.Model}` : 'UNKNOWN';
+                const date = photo.exifData.DateTime ? 
+                            new Date(photo.exifData.DateTime).toLocaleDateString('hi-IN') : 'UNKNOWN';
+                const lat = photo.hasGPS ? 
+                           convertGPSCoordinates(photo.exifData.GPSLatitude, photo.exifData.GPSLatitudeRef) : 'N/A';
+                const lng = photo.hasGPS ? 
+                           convertGPSCoordinates(photo.exifData.GPSLongitude, photo.exifData.GPSLongitudeRef) : 'N/A';
+                
+                csvContent += `"${name}","${size}","${type}","${dimensions}","${camera}","${date}","${lat}","${lng}"\n`;
+            });
+            
+            const dataStr = "data:text/csv;charset=utf-8," + encodeURIComponent(csvContent);
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "photos_metadata.csv");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+            
+            document.getElementById('exportResult').innerHTML = '<p style="color: var(--matrix-green); text-shadow: 0 0 5px var(--matrix-green);">✅ CSV FILE DOWNLOADED SUCCESSFULLY!</p>';
+        }
+
+        // Initialize with single tab
+        switchTab('single');
+    </script>
+</body>
+</html>
